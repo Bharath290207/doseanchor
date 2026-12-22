@@ -1,0 +1,6 @@
+{
+  "name": "DoseAnchor",
+  "description": "Responsive medication intake tracking and reminder system for chronic conditions with time-of-day anchors, safe schedule versioning, timezone handling, and smart-home voice reminder workflows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

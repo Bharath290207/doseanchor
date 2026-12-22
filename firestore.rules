@@ -1,0 +1,414 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isIsoDate(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isClockTime(val) {
+      return val is string && val.size() == 5 && val.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
+    }
+
+    function isValidAnchorMap(m) {
+      return m is map
+        && m.keys().hasAll(['early_morning', 'morning', 'afternoon', 'evening', 'night', 'before_bed'])
+        && m.keys().hasOnly(['early_morning', 'morning', 'afternoon', 'evening', 'night', 'before_bed'])
+        && isClockTime(m.early_morning)
+        && isClockTime(m.morning)
+        && isClockTime(m.afternoon)
+        && isClockTime(m.evening)
+        && isClockTime(m.night)
+        && isClockTime(m.before_bed);
+    }
+
+    // --- Entity Validation Blueprints (called on BOTH create and update) ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'email', 'displayName', 'timezone', 'anchorTimes',
+          'reminderLeadMin', 'snoozeIntervalMin', 'maxFollowups',
+          'privateMode', 'soundRemindersEnabled',
+          'onboardingCompleted', 'sampleSeeded', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'email', 'displayName', 'timezone', 'anchorTimes',
+          'reminderLeadMin', 'snoozeIntervalMin', 'maxFollowups',
+          'privateMode', 'soundRemindersEnabled',
+          'consentAcceptedAt', 'voiceConsentAcceptedAt', 'disclaimerAckAt',
+          'onboardingCompleted', 'sampleSeeded', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.email, 3, 254)
+        && isStr(data.displayName, 0, 120)
+        && isStr(data.timezone, 1, 64)
+        && isValidAnchorMap(data.anchorTimes)
+        && data.reminderLeadMin is int && data.reminderLeadMin >= 0 && data.reminderLeadMin <= 120
+        && data.snoozeIntervalMin is int && data.snoozeIntervalMin >= 5 && data.snoozeIntervalMin <= 60
+        && data.maxFollowups is int && data.maxFollowups >= 0 && data.maxFollowups <= 5
+        && data.privateMode is bool
+        && data.soundRemindersEnabled is bool
+        && (!('consentAcceptedAt' in data) || isStr(data.consentAcceptedAt, 0, 40))
+        && (!('voiceConsentAcceptedAt' in data) || isStr(data.voiceConsentAcceptedAt, 0, 40))
+        && (!('disclaimerAckAt' in data) || isStr(data.disclaimerAckAt, 0, 40))
+        && data.onboardingCompleted is bool
+        && data.sampleSeeded is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCondition(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'notes', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'notes', 'isActive', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.name, 1, 100)
+        && isStr(data.notes, 0, 500)
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedication(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'conditionId', 'conditionName', 'name',
+          'doseAmount', 'doseUnit', 'frequencyType', 'daysOfWeek',
+          'schedules', 'notes', 'isActive', 'effectiveFrom',
+          'effectiveUntil', 'version', 'previousVersionId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'conditionId', 'conditionName', 'name',
+          'doseAmount', 'doseUnit', 'frequencyType', 'daysOfWeek',
+          'schedules', 'notes', 'isActive', 'effectiveFrom',
+          'effectiveUntil', 'version', 'previousVersionId',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.conditionId, 0, 128)
+        && isStr(data.conditionName, 0, 100)
+        && isStr(data.name, 1, 120)
+        && isStr(data.doseAmount, 1, 32)
+        && isStr(data.doseUnit, 1, 32)
+        && data.frequencyType in ['daily', 'weekly_days']
+        && data.daysOfWeek is list && data.daysOfWeek.size() <= 7
+        && (data.daysOfWeek.size() == 0 || (data.daysOfWeek[0] is int && data.daysOfWeek[0] >= 1 && data.daysOfWeek[0] <= 7))
+        && data.schedules is list && data.schedules.size() >= 1 && data.schedules.size() <= 6
+        && data.schedules[0] is map
+        && data.schedules[0].keys().hasAll(['id', 'timeAnchor', 'overrideTime', 'foodInstruction', 'leadMinutes'])
+        && data.schedules[0].keys().hasOnly(['id', 'timeAnchor', 'overrideTime', 'foodInstruction', 'leadMinutes'])
+        && isValidId(data.schedules[0].id)
+        && data.schedules[0].timeAnchor in ['early_morning', 'morning', 'afternoon', 'evening', 'night', 'before_bed']
+        && isStr(data.schedules[0].overrideTime, 0, 5)
+        && data.schedules[0].foodInstruction in ['before_food', 'with_food', 'after_food', 'empty_stomach', 'anytime']
+        && data.schedules[0].leadMinutes is int && data.schedules[0].leadMinutes >= 0 && data.schedules[0].leadMinutes <= 120
+        && isStr(data.notes, 0, 500)
+        && data.isActive is bool
+        && isIsoDate(data.effectiveFrom)
+        && isStr(data.effectiveUntil, 0, 10)
+        && data.version is int && data.version >= 1 && data.version <= 999
+        && isStr(data.previousVersionId, 0, 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDoseLog(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'medicationId', 'medicationName', 'doseDisplay',
+          'conditionName', 'scheduleId', 'timeAnchor', 'scheduledLocalTime',
+          'foodInstruction', 'leadMinutes', 'localDate', 'scheduledAtUtc',
+          'timezoneAtGen', 'status', 'actionAtUtc', 'actionSource',
+          'followupCount', 'snoozedUntilUtc', 'note', 'idempotencyKey',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'medicationId', 'medicationName', 'doseDisplay',
+          'conditionName', 'scheduleId', 'timeAnchor', 'scheduledLocalTime',
+          'foodInstruction', 'leadMinutes', 'localDate', 'scheduledAtUtc',
+          'timezoneAtGen', 'status', 'actionAtUtc', 'actionSource',
+          'followupCount', 'snoozedUntilUtc', 'note', 'idempotencyKey',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.medicationId)
+        && isStr(data.medicationName, 1, 120)
+        && isStr(data.doseDisplay, 1, 64)
+        && isStr(data.conditionName, 0, 100)
+        && isValidId(data.scheduleId)
+        && data.timeAnchor in ['early_morning', 'morning', 'afternoon', 'evening', 'night', 'before_bed']
+        && isClockTime(data.scheduledLocalTime)
+        && data.foodInstruction in ['before_food', 'with_food', 'after_food', 'empty_stomach', 'anytime']
+        && data.leadMinutes is int && data.leadMinutes >= 0 && data.leadMinutes <= 120
+        && isIsoDate(data.localDate)
+        && isStr(data.scheduledAtUtc, 10, 40)
+        && isStr(data.timezoneAtGen, 1, 64)
+        && data.status in ['upcoming', 'due', 'taken', 'skipped', 'missed']
+        && isStr(data.actionAtUtc, 0, 40)
+        && data.actionSource in ['', 'app_tap', 'alexa', 'google_gemini', 'webhook', 'system_timeout']
+        && data.followupCount is int && data.followupCount >= 0 && data.followupCount <= 10
+        && isStr(data.snoozedUntilUtc, 0, 40)
+        && isStr(data.note, 0, 500)
+        && isStr(data.idempotencyKey, 1, 240)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVoiceDevice(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'platform', 'deviceLabel', 'externalId',
+          'isEnabled', 'simulateOffline', 'privateModeOverride',
+          'lastDispatchedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'platform', 'deviceLabel', 'externalId',
+          'isEnabled', 'simulateOffline', 'privateModeOverride',
+          'lastDispatchedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.platform in ['alexa', 'google_gemini', 'push', 'webhook']
+        && isStr(data.deviceLabel, 1, 80)
+        && isStr(data.externalId, 0, 128)
+        && data.isEnabled is bool
+        && data.simulateOffline is bool
+        && data.privateModeOverride is bool
+        && isStr(data.lastDispatchedAt, 0, 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidReminderEvent(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'doseLogId', 'channel', 'deviceLabel',
+          'eventType', 'spokenPrompt', 'outcome', 'idempotencyKey',
+          'timestampUtc', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'doseLogId', 'channel', 'deviceLabel',
+          'eventType', 'spokenPrompt', 'outcome', 'idempotencyKey',
+          'timestampUtc', 'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isStr(data.doseLogId, 1, 180)
+        && data.channel in ['alexa', 'google_gemini', 'push', 'webhook', 'app_tap', 'system']
+        && isStr(data.deviceLabel, 0, 80)
+        && data.eventType in [
+          'pre_reminder', 'followup', 'fallback_push',
+          'voice_confirm', 'duplicate_ignored', 'missed_timeout', 'snooze'
+        ]
+        && isStr(data.spokenPrompt, 0, 400)
+        && isStr(data.outcome, 0, 200)
+        && isStr(data.idempotencyKey, 0, 240)
+        && isStr(data.timestampUtc, 10, 40)
+        && data.createdAt is timestamp;
+    }
+
+    // --- User Profile (PII strictly isolated to owner) ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'timezone', 'anchorTimes',
+            'reminderLeadMin', 'snoozeIntervalMin', 'maxFollowups',
+            'privateMode', 'soundRemindersEnabled',
+            'consentAcceptedAt', 'voiceConsentAcceptedAt', 'disclaimerAckAt',
+            'onboardingCompleted', 'sampleSeeded', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isVerified() && isOwner(userId) && isValidId(userId);
+
+      // --- Chronic Conditions ---
+      match /conditions/{conditionId} {
+        allow get: if isOwner(userId) && isValidId(conditionId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(conditionId)
+          && isValidCondition(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(conditionId)
+          && isValidCondition(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'notes', 'isActive', 'updatedAt']);
+
+        allow delete: if isVerified() && isOwner(userId) && isValidId(conditionId) && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Versioned Medications ---
+      match /medications/{medicationId} {
+        allow get: if isOwner(userId) && isValidId(medicationId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(medicationId)
+          && isValidMedication(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(medicationId)
+          && isValidMedication(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Archive / close version effective date
+            incoming().diff(existing()).affectedKeys().hasOnly(['isActive', 'effectiveUntil', 'updatedAt'])
+            // Action: Update condition label or notes without breaking historical schedules
+            || incoming().diff(existing()).affectedKeys().hasOnly(['conditionId', 'conditionName', 'notes', 'updatedAt'])
+          );
+
+        allow delete: if isVerified() && isOwner(userId) && isValidId(medicationId) && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Daily Dose Logs (Idempotent Source of Truth) ---
+      match /doseLogs/{doseLogId} {
+        allow get: if isOwner(userId) && isValidId(doseLogId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(doseLogId)
+          && isValidDoseLog(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(doseLogId)
+          && isValidDoseLog(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().medicationId == existing().medicationId
+          && incoming().scheduleId == existing().scheduleId
+          && incoming().localDate == existing().localDate
+          && incoming().idempotencyKey == existing().idempotencyKey
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Confirm, skip, undo, snooze, or escalate status
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'actionAtUtc', 'actionSource', 'followupCount', 'snoozedUntilUtc', 'note', 'updatedAt'
+            ])
+            // Action: Add/edit note on dose log
+            || incoming().diff(existing()).affectedKeys().hasOnly(['note', 'updatedAt'])
+            // Action: Recompute future upcoming time after timezone travel change
+            || (
+              existing().status == 'upcoming'
+              && incoming().status == 'upcoming'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'scheduledLocalTime', 'scheduledAtUtc', 'timezoneAtGen', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified() && isOwner(userId) && isValidId(doseLogId) && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Smart-Home Voice Devices ---
+      match /voiceDevices/{deviceId} {
+        allow get: if isOwner(userId) && isValidId(deviceId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(deviceId)
+          && isValidVoiceDevice(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isVerified()
+          && isOwner(userId)
+          && isValidId(deviceId)
+          && isValidVoiceDevice(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceLabel', 'externalId', 'isEnabled', 'simulateOffline',
+            'privateModeOverride', 'lastDispatchedAt', 'updatedAt'
+          ]);
+
+        allow delete: if isVerified() && isOwner(userId) && isValidId(deviceId) && existing().ownerId == request.auth.uid;
+      }
+
+      // --- Reminder Dispatch & Confirmation Audit Log ---
+      match /reminderEvents/{eventId} {
+        allow get: if isOwner(userId) && isValidId(eventId) && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerified()
+          && isOwner(userId)
+          && isValidId(eventId)
+          && isValidReminderEvent(incoming(), userId)
+          && incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if isVerified() && isOwner(userId) && isValidId(eventId) && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

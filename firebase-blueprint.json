@@ -1,0 +1,238 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User preferences, IANA timezone, time-of-day anchors, and explicit privacy/disclaimer consent records.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "timezone": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "anchorTimes": { "type": "object" },
+        "reminderLeadMin": { "type": "integer" },
+        "snoozeIntervalMin": { "type": "integer" },
+        "maxFollowups": { "type": "integer" },
+        "privateMode": { "type": "boolean" },
+        "soundRemindersEnabled": { "type": "boolean" },
+        "consentAcceptedAt": { "type": "string", "maxLength": 40 },
+        "voiceConsentAcceptedAt": { "type": "string", "maxLength": 40 },
+        "disclaimerAckAt": { "type": "string", "maxLength": 40 },
+        "onboardingCompleted": { "type": "boolean" },
+        "sampleSeeded": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "displayName",
+        "timezone",
+        "anchorTimes",
+        "reminderLeadMin",
+        "snoozeIntervalMin",
+        "maxFollowups",
+        "privateMode",
+        "soundRemindersEnabled",
+        "onboardingCompleted",
+        "sampleSeeded",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Condition": {
+      "title": "Condition",
+      "description": "A chronic condition managed by the user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "notes", "isActive", "createdAt", "updatedAt"]
+    },
+    "Medication": {
+      "title": "Medication",
+      "description": "Versioned medication definition with bounded daily timing schedules.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conditionId": { "type": "string", "maxLength": 128 },
+        "conditionName": { "type": "string", "maxLength": 100 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "doseAmount": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "doseUnit": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "frequencyType": { "type": "string", "enum": ["daily", "weekly_days"] },
+        "daysOfWeek": { "type": "array" },
+        "schedules": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "isActive": { "type": "boolean" },
+        "effectiveFrom": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "effectiveUntil": { "type": "string", "maxLength": 10 },
+        "version": { "type": "integer" },
+        "previousVersionId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "conditionId",
+        "conditionName",
+        "name",
+        "doseAmount",
+        "doseUnit",
+        "frequencyType",
+        "daysOfWeek",
+        "schedules",
+        "notes",
+        "isActive",
+        "effectiveFrom",
+        "effectiveUntil",
+        "version",
+        "previousVersionId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DoseLog": {
+      "title": "DoseLog",
+      "description": "Concrete daily dose instance acting as the idempotent source of truth for tracking.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicationId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "medicationName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "doseDisplay": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "conditionName": { "type": "string", "maxLength": 100 },
+        "scheduleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timeAnchor": { "type": "string", "enum": ["early_morning", "morning", "afternoon", "evening", "night", "before_bed"] },
+        "scheduledLocalTime": { "type": "string", "pattern": "^\\d{2}:\\d{2}$", "maxLength": 5 },
+        "foodInstruction": { "type": "string", "enum": ["before_food", "with_food", "after_food", "empty_stomach", "anytime"] },
+        "leadMinutes": { "type": "integer" },
+        "localDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 10 },
+        "scheduledAtUtc": { "type": "string", "maxLength": 40 },
+        "timezoneAtGen": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["upcoming", "due", "taken", "skipped", "missed"] },
+        "actionAtUtc": { "type": "string", "maxLength": 40 },
+        "actionSource": { "type": "string", "enum": ["", "app_tap", "alexa", "google_gemini", "webhook", "system_timeout"] },
+        "followupCount": { "type": "integer" },
+        "snoozedUntilUtc": { "type": "string", "maxLength": 40 },
+        "note": { "type": "string", "maxLength": 500 },
+        "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "medicationId",
+        "medicationName",
+        "doseDisplay",
+        "conditionName",
+        "scheduleId",
+        "timeAnchor",
+        "scheduledLocalTime",
+        "foodInstruction",
+        "leadMinutes",
+        "localDate",
+        "scheduledAtUtc",
+        "timezoneAtGen",
+        "status",
+        "actionAtUtc",
+        "actionSource",
+        "followupCount",
+        "snoozedUntilUtc",
+        "note",
+        "idempotencyKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "VoiceDevice": {
+      "title": "VoiceDevice",
+      "description": "Smart-home voice speaker or webhook endpoint configuration without raw secrets.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "platform": { "type": "string", "enum": ["alexa", "google_gemini", "push", "webhook"] },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "externalId": { "type": "string", "maxLength": 128 },
+        "isEnabled": { "type": "boolean" },
+        "simulateOffline": { "type": "boolean" },
+        "privateModeOverride": { "type": "boolean" },
+        "lastDispatchedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "platform",
+        "deviceLabel",
+        "externalId",
+        "isEnabled",
+        "simulateOffline",
+        "privateModeOverride",
+        "lastDispatchedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReminderEvent": {
+      "title": "ReminderEvent",
+      "description": "Audit log of reminder dispatches, escalations, fallbacks, and voice confirmation outcomes.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "doseLogId": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "channel": { "type": "string", "enum": ["alexa", "google_gemini", "push", "webhook", "app_tap", "system"] },
+        "deviceLabel": { "type": "string", "maxLength": 80 },
+        "eventType": { "type": "string", "enum": ["pre_reminder", "followup", "fallback_push", "voice_confirm", "duplicate_ignored", "missed_timeout", "snooze"] },
+        "spokenPrompt": { "type": "string", "maxLength": 400 },
+        "outcome": { "type": "string", "maxLength": 200 },
+        "idempotencyKey": { "type": "string", "maxLength": 240 },
+        "timestampUtc": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "doseLogId",
+        "channel",
+        "deviceLabel",
+        "eventType",
+        "spokenPrompt",
+        "outcome",
+        "idempotencyKey",
+        "timestampUtc",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, timezone settings, time-of-day anchors, and consent timestamps."
+    },
+    "/users/{userId}/conditions/{conditionId}": {
+      "schema": { "$ref": "#/entities/Condition" },
+      "description": "User's chronic conditions."
+    },
+    "/users/{userId}/medications/{medicationId}": {
+      "schema": { "$ref": "#/entities/Medication" },
+      "description": "Versioned medication schedules linked to conditions."
+    },
+    "/users/{userId}/doseLogs/{doseLogId}": {
+      "schema": { "$ref": "#/entities/DoseLog" },
+      "description": "Daily idempotent dose log instances."
+    },
+    "/users/{userId}/voiceDevices/{deviceId}": {
+      "schema": { "$ref": "#/entities/VoiceDevice" },
+      "description": "Linked smart-home speaker and push endpoints."
+    },
+    "/users/{userId}/reminderEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/ReminderEvent" },
+      "description": "Bounded reminder dispatch and voice confirmation audit trail."
+    }
+  }
+}
